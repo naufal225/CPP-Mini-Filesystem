@@ -24,6 +24,51 @@ static_assert(sizeof(Entry) * MAX_FILES == BLOCK, "direktori harus pas 1 blok");
 fstream disk;
 Entry dir[MAX_FILES];
 
+// Menandai blok mana saja yang sedang dipakai (true = terpakai).
+void peta_blok(bool terpakai[])
+{
+    for (int b = 0; b < N_BLOCKS; b++)
+        terpakai[b] = false;
+    terpakai[0] = true; // blok 0 = direktori
+    for (int i = 0; i < MAX_FILES; i++)
+        if (dir[i].used)
+        {
+            uint32_t jml = (dir[i].size + BLOCK - 1) / BLOCK;
+            for (uint32_t b = dir[i].start; b < dir[i].start + jml && b < N_BLOCKS; b++)
+                terpakai[b] = true;
+        }
+}
+
+// First-fit: cari celah pertama yang punya nblk blok kosong BERURUTAN.
+// Mengembalikan nomor blok awal, atau -1 kalau tidak ada celah yang cukup.
+int cari_celah(uint32_t nblk)
+{
+    if (nblk == 0)
+        return 1; // berkas kosong tidak butuh blok
+    bool terpakai[N_BLOCKS];
+    peta_blok(terpakai);
+    uint32_t run = 0; // panjang deretan blok kosong saat ini
+    for (uint32_t b = 1; b < N_BLOCKS; b++)
+    {
+        run = terpakai[b] ? 0 : run + 1;
+        if (run == nblk)
+            return static_cast<int>(b - nblk + 1);
+    }
+    return -1;
+}
+
+// Jumlah seluruh blok kosong (berurutan atau tidak).
+uint32_t hitung_bebas()
+{
+    bool terpakai[N_BLOCKS];
+    peta_blok(terpakai);
+    uint32_t n = 0;
+    for (int b = 1; b < N_BLOCKS; b++)
+        if (!terpakai[b])
+            n++;
+    return n;
+}
+
 void load_dir()
 {
     disk.clear();
@@ -57,23 +102,6 @@ void format_disk()
     save_dir();
 }
 
-uint32_t next_free_block()
-{
-    uint32_t end = 1;
-    for (int i = 0; i < MAX_FILES; i++)
-    {
-        if (dir[i].used)
-        {
-            uint32_t e = dir[i].start + (dir[i].size + BLOCK - 1) / BLOCK;
-            if (e > end)
-            {
-                end = e;
-            }
-        }
-    }
-    return end;
-}
-
 int find(const string &name)
 {
     for (int i = 0; i < MAX_FILES; i++)
@@ -100,10 +128,13 @@ int put(const string &name, const string &text)
 
     uint32_t len = static_cast<uint32_t>(text.size());
     uint32_t nblk = (len + BLOCK - 1) / BLOCK;
-    uint32_t start = next_free_block();
-    if (start + nblk > N_BLOCKS)
+    int start = cari_celah(nblk);
+    if (start < 0)
     {
-        cout << "disk penuh\n";
+        if (hitung_bebas() >= nblk)
+            cout << "gagal: blok bebas cukup tetapi terpecah-pecah (fragmentasi eksternal)\n";
+        else
+            cout << "disk penuh\n";
         return -1;
     }
 
@@ -173,6 +204,16 @@ int rm(const string &name)
     return 0;
 }
 
+void bantuan()
+{
+    cout << "pakai:\n"
+         << "  minifs format YA          (hapus SEMUA berkas)\n"
+         << "  minifs put <nama> <isi>   (isi boleh beberapa kata)\n"
+         << "  minifs ls\n"
+         << "  minifs cat <nama>\n"
+         << "  minifs rm <nama>\n";
+}
+
 int main(int argc, char **argv)
 {
     disk.open("disk.img", ios::in | ios::out | ios::binary);
@@ -190,23 +231,56 @@ int main(int argc, char **argv)
     load_dir();
 
     string cmd = (argc >= 2) ? argv[1] : "";
+    int hasil = 0;
 
-    if (cmd == "ls")
+    if (cmd == "ls" && argc == 2)
         ls();
     else if (argc >= 4 && cmd == "put")
     {
-        if (put(argv[2], argv[3]) == 0)
-            save_dir();
+        string text = argv[3];
+
+        for (int i = 4; i < argc; i++)
+        {
+            text += " ";
+            text += argv[i];
+        }
+        if (put(argv[2], text) == 0)
+        {
+            cout << "file berhasil ditulis\n";
+        }
+        else
+        {
+            hasil = 1;
+        }
     }
-    else if (argc >= 3 && cmd == "cat")
+    else if (argc == 3 && cmd == "cat")
         cat(argv[2]);
     else if (argc >= 3 && cmd == "rm")
     {
         if (rm(argv[2]) == 0)
-            save_dir();
+        {
+            cout << "file berhasil dihapus\n";
+        }
+        else
+        {
+            hasil = 1;
+        }
+    }
+    else if (cmd == "format" && argc == 3 && string(argv[2]) == "YA")
+    {
+        format_disk();
+        cout << "disk berhasil diformat\n";
+    }
+    else if (cmd == "format")
+    {
+        cout << "SEMUA berkas akan hilang. Jalankan: minifs format YA\n";
+        hasil = 1;
     }
     else
-        cout << "pakai: minifs ls | put <nama> <isi> | cat <nama> | rm <nama>\n";
+    {
+        bantuan();
+        hasil = 1;
+    }
 
     disk.close();
     return 0;
