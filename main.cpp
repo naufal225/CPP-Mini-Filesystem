@@ -162,6 +162,7 @@ int put(const string &name, const string &text)
     dir[slot].start = start;
     dir[slot].size = len;
     dir[slot].used = 1;
+    save_dir();
     return 0;
 }
 
@@ -201,6 +202,7 @@ int rm(const string &name)
         return -1;
     }
     memset(&dir[i], 0, sizeof(Entry));
+    save_dir();
     return 0;
 }
 
@@ -283,5 +285,5 @@ int main(int argc, char **argv)
     }
 
     disk.close();
-    return 0;
+    return hasil;
 }
