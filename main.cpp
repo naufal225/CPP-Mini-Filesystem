@@ -134,18 +134,23 @@ int put(const string &name, const string &text)
     return 0;
 }
 
-void ls() {
+void ls()
+{
     cout << left << setw(20) << "NAMA" << right << ' ' << setw(6) << "BLOK" << ' ' << setw(6) << "BYTE" << "\n";
-    for(int i = 0; i < MAX_FILES; i++) {
-        if(dir[i].used) {
+    for (int i = 0; i < MAX_FILES; i++)
+    {
+        if (dir[i].used)
+        {
             cout << left << setw(20) << dir[i].name << right << ' ' << setw(6) << dir[i].start << ' ' << setw(6) << dir[i].size << "\n";
         }
     }
 }
 
-void cat(const string& name) {
+void cat(const string &name)
+{
     int i = find(name);
-    if(i < 0) {
+    if (i < 0)
+    {
         cout << "Tidak ketemu\n";
         return;
     }
@@ -156,9 +161,11 @@ void cat(const string& name) {
     cout << buf << "\n";
 }
 
-int rm(const string& name) {
+int rm(const string &name)
+{
     int i = find(name);
-    if(i < 0) {
+    if (i < 0)
+    {
         cout << "tidak ketemu\n";
         return -1;
     }
@@ -166,8 +173,41 @@ int rm(const string& name) {
     return 0;
 }
 
-int main()
+int main(int argc, char **argv)
 {
+    disk.open("disk.img", ios::in | ios::out | ios::binary);
+    if (!disk)
+    {
+        disk.clear();
+        disk.open("disk.img", ios::in | ios::out | ios::binary | ios::trunc);
+        if (!disk)
+        {
+            cout << "gagal membuka disk.img\n";
+            return 1;
+        }
+        format_disk();
+    }
+    load_dir();
 
+    string cmd = (argc >= 2) ? argv[1] : "";
+
+    if (cmd == "ls")
+        ls();
+    else if (argc >= 4 && cmd == "put")
+    {
+        if (put(argv[2], argv[3]) == 0)
+            save_dir();
+    }
+    else if (argc >= 3 && cmd == "cat")
+        cat(argv[2]);
+    else if (argc >= 3 && cmd == "rm")
+    {
+        if (rm(argv[2]) == 0)
+            save_dir();
+    }
+    else
+        cout << "pakai: minifs ls | put <nama> <isi> | cat <nama> | rm <nama>\n";
+
+    disk.close();
     return 0;
 }
